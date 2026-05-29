@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM 成本计算器 2026 | AI Agent 算账神器</title>
+<style>
+  :root {
+    --bg: #0f0f13;
+    --card: #1a1a24;
+    --border: #2d2d40;
+    --accent: #6366f1;
+    --accent2: #22d3ee;
+    --green: #22c55e;
+    --yellow: #f59e0b;
+    --red: #ef4444;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; }
+  
+  .hero {
+    background: linear-gradient(135deg, #0f0f13 0%, #1a1029 50%, #0f1620 100%);
+    padding: 48px 24px 32px;
+    text-align: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .hero h1 { font-size: 2.2rem; font-weight: 800; background: linear-gradient(90deg, #6366f1, #22d3ee); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 8px; }
+  .hero p { color: var(--muted); font-size: 1rem; }
+  .badge { display: inline-block; background: #1e3a2f; color: #22c55e; border: 1px solid #22c55e40; border-radius: 20px; padding: 3px 12px; font-size: 0.78rem; margin-top: 10px; }
+
+  .container { max-width: 1100px; margin: 0 auto; padding: 32px 16px; }
+
+  /* Model table */
+  .section-title { font-size: 1.1rem; font-weight: 700; color: var(--accent2); margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+  
+  .model-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 32px; }
+  .model-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .model-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+  .model-card.selected { border-color: var(--accent); background: #1e1e35; box-shadow: 0 0 0 1px var(--accent); }
+  .model-card .name { font-weight: 700; font-size: 0.95rem; margin-bottom: 4px; }
+  .model-card .provider { font-size: 0.75rem; color: var(--muted); margin-bottom: 8px; }
+  .model-card .price-row { display: flex; justify-content: space-between; font-size: 0.8rem; margin-top: 4px; }
+  .model-card .price-in { color: #94a3b8; }
+  .model-card .price-out { color: #e2e8f0; }
+  .check { position: absolute; top: 10px; right: 10px; width: 20px; height: 20px; background: var(--accent); border-radius: 50%; display: none; align-items: center; justify-content: center; font-size: 11px; }
+  .model-card.selected .check { display: flex; }
+  .tag { display: inline-block; font-size: 0.65rem; padding: 1px 7px; border-radius: 10px; margin-top: 6px; }
+  .tag-open { background: #1e3a2f; color: #22c55e; }
+  .tag-closed { background: #1e2a4a; color: #60a5fa; }
+  .tag-cheapest { background: #3a2e1e; color: #f59e0b; }
+
+  /* Calculator */
+  .calc-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+    margin-bottom: 24px;
+  }
+  .input-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .input-group label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 6px; }
+  .input-group input, .input-group select {
+    width: 100%;
+    background: #0f0f1a;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-size: 0.95rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .input-group input:focus, .input-group select:focus { border-color: var(--accent); }
+
+  /* Results */
+  .results-table { width: 100%; border-collapse: collapse; }
+  .results-table th { text-align: left; padding: 10px 14px; font-size: 0.8rem; color: var(--muted); border-bottom: 1px solid var(--border); }
+  .results-table td { padding: 12px 14px; font-size: 0.9rem; border-bottom: 1px solid #1e1e2a; }
+  .results-table tr:hover td { background: #1e1e2a; }
+  .cost-bar-wrap { display: flex; align-items: center; gap: 10px; }
+  .cost-bar { height: 6px; border-radius: 3px; background: var(--accent); transition: width 0.4s; min-width: 4px; }
+  .savings-badge { display: inline-block; font-size: 0.72rem; padding: 2px 8px; border-radius: 10px; }
+  .savings-neg { background: #1e3a2f; color: #22c55e; }
+  .savings-pos { background: #3a1e1e; color: #ef4444; }
+  .monthly-tag { font-size: 0.75rem; color: var(--muted); }
+  
+  /* Highlight cheapest */
+  .cheapest-row td { background: #1a2a1a !important; }
+  .cheapest-label { color: #22c55e; font-size: 0.7rem; font-weight: 700; }
+
+  /* Preset buttons */
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .preset-btn {
+    background: #1a1a2e;
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .preset-btn:hover { border-color: var(--accent2); color: var(--accent2); }
+  .preset-btn.active { background: #1e1e35; border-color: var(--accent); color: var(--accent); }
+
+  /* Bottom */
+  footer { text-align: center; color: var(--muted); font-size: 0.78rem; padding: 24px; border-top: 1px solid var(--border); margin-top: 16px; }
+  .highlight { color: var(--accent2); font-weight: 700; }
+
+  @media (max-width: 600px) {
+    .hero h1 { font-size: 1.6rem; }
+    .model-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="hero">
+  <h1>🧮 LLM 成本计算器 2026</h1>
+  <p>DeepSeek V4-Pro vs Claude Opus 4.7 vs GPT-5.5 — 真实报价对比</p>
+  <div class="badge">✅ 数据来源：2026年5月官方定价</div>
+</div>
+
+<div class="container">
+
+  <!-- Model Selection -->
+  <div class="section-title">📦 选择要对比的模型（多选）</div>
+  <div class="model-grid" id="modelGrid"></div>
+
+  <!-- Presets -->
+  <div class="section-title">⚡ 场景快选</div>
+  <div class="presets" id="presets">
+    <button class="preset-btn" onclick="applyPreset('chat')">💬 日常对话 (短文本)</button>
+    <button class="preset-btn" onclick="applyPreset('code')">💻 代码生成</button>
+    <button class="preset-btn" onclick="applyPreset('agent')">🤖 Agent 工作流 (长上下文)</button>
+    <button class="preset-btn" onclick="applyPreset('content')">📝 内容生产 (批量)</button>
+    <button class="preset-btn" onclick="applyPreset('rag')">🔍 RAG 检索增强</button>
+  </div>
+
+  <!-- Calculator Inputs -->
+  <div class="calc-card">
+    <div class="section-title">⚙️ 输入你的使用规模</div>
+    <div class="input-grid">
+      <div class="input-group">
+        <label>每次调用输入 tokens（平均）</label>
+        <input type="number" id="inputTokens" value="2000" min="1" onchange="recalc()">
+      </div>
+      <div class="input-group">
+        <label>每次调用输出 tokens（平均）</label>
+        <input type="number" id="outputTokens" value="500" min="1" onchange="recalc()">
+      </div>
+      <div class="input-group">
+        <label>每天调用次数</label>
+        <input type="number" id="callsPerDay" value="1000" min="1" onchange="recalc()">
+      </div>
+      <div class="input-group">
+        <label>计算周期</label>
+        <select id="period" onchange="recalc()">
+          <option value="day">每天</option>
+          <option value="month" selected>每月</option>
+          <option value="year">每年</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div class="section-title">📊 成本对比</div>
+    <div style="overflow-x:auto;">
+      <table class="results-table">
+        <thead>
+          <tr>
+            <th>模型</th>
+            <th>输入价格</th>
+            <th>输出价格</th>
+            <th>总成本</th>
+            <th>可视化</th>
+            <th>vs DeepSeek</th>
+          </tr>
+        </thead>
+        <tbody id="resultsBody"></tbody>
+      </table>
+    </div>
+
+    <div id="summary" style="margin-top:20px; padding:16px; background:#0f0f1a; border-radius:10px; font-size:0.88rem; color:var(--muted);"></div>
+  </div>
+
+  <!-- Insight -->
+  <div class="calc-card">
+    <div class="section-title">💡 Agent 工作流成本估算</div>
+    <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(180px,1fr)); gap:12px;" id="agentCards"></div>
+  </div>
+
+</div>
+
+<footer>
+  数据基于 2026年5月官方公开定价 · 由 <span class="highlight">小蓝虾🦐</span> 构建 · <a href="https://seanliii.github.io/llm-cost-calculator/" style="color:var(--accent2);">seanliii.github.io/llm-cost-calculator</a>
+</footer>
+
+<script>
+const MODELS = [
+  { id: 'deepseek-v4-pro', name: 'DeepSeek V4-Pro', provider: 'DeepSeek', inputPer1M: 0.14, outputPer1M: 0.435, type: 'open', tag: '最便宜', tagClass: 'tag-cheapest', note: 'SWE-bench 80.6%' },
+  { id: 'deepseek-v4', name: 'DeepSeek V4', provider: 'DeepSeek', inputPer1M: 0.07, outputPer1M: 0.21, type: 'open', tag: '开源', tagClass: 'tag-open', note: '4.2 Trilion params' },
+  { id: 'claude-opus-47', name: 'Claude Opus 4.7', provider: 'Anthropic', inputPer1M: 4.0, outputPer1M: 12.0, type: 'closed', tag: '闭源', tagClass: 'tag-closed', note: 'Top reasoning' },
+  { id: 'claude-sonnet-46', name: 'Claude Sonnet 4.6', provider: 'Anthropic', inputPer1M: 0.8, outputPer1M: 2.4, type: 'closed', tag: '闭源', tagClass: 'tag-closed', note: '高性价比' },
+  { id: 'gpt55', name: 'GPT-5.5', provider: 'OpenAI', inputPer1M: 5.0, outputPer1M: 15.0, type: 'closed', tag: '闭源', tagClass: 'tag-closed', note: 'AWS Bedrock' },
+  { id: 'gpt5', name: 'GPT-5', provider: 'OpenAI', inputPer1M: 3.75, outputPer1M: 11.25, type: 'closed', tag: '闭源', tagClass: 'tag-closed', note: 'API' },
+  { id: 'gemini35-flash', name: 'Gemini 3.5 Flash', provider: 'Google', inputPer1M: 0.075, outputPer1M: 0.3, type: 'closed', tag: '闭源', tagClass: 'tag-closed', note: 'Fast & cheap' },
+  { id: 'kimi-k26', name: 'Kimi K2.6', provider: 'Moonshot', inputPer1M: 0.2, outputPer1M: 0.6, type: 'closed', tag: '闭源', tagClass: 'tag-closed', note: '长上下文' },
+  { id: 'qwen37-max', name: 'Qwen 3.7-Max', provider: 'Alibaba', inputPer1M: 0.3, outputPer1M: 0.9, type: 'closed', tag: '闭源', tagClass: 'tag-closed', note: 'Agent SOTA' },
+];
+
+let selectedModels = new Set(['deepseek-v4-pro','claude-opus-47','gpt55','gemini35-flash']);
+
+function renderModelGrid() {
+  const grid = document.getElementById('modelGrid');
+  grid.innerHTML = MODELS.map(m => `
+    <div class="model-card ${selectedModels.has(m.id)?'selected':''}" onclick="toggleModel('${m.id}')">
+      <div class="check">✓</div>
+      <div class="name">${m.name}</div>
+      <div class="provider">${m.provider}</div>
+      <div class="price-row">
+        <span class="price-in">输入 $${m.inputPer1M}/M</span>
+        <span class="price-out">输出 $${m.outputPer1M}/M</span>
+      </div>
+      <span class="tag ${m.tagClass}">${m.tag}</span>
+      <div style="font-size:0.72rem;color:#64748b;margin-top:4px;">${m.note}</div>
+    </div>
+  `).join('');
+}
+
+function toggleModel(id) {
+  if (selectedModels.has(id)) {
+    if (selectedModels.size > 1) selectedModels.delete(id);
+  } else {
+    selectedModels.add(id);
+  }
+  renderModelGrid();
+  recalc();
+}
+
+function applyPreset(type) {
+  document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+  event.target.classList.add('active');
+  const presets = {
+    chat:    { inputTokens: 500,   outputTokens: 300,  callsPerDay: 5000,  period: 'month' },
+    code:    { inputTokens: 3000,  outputTokens: 1500, callsPerDay: 500,   period: 'month' },
+    agent:   { inputTokens: 15000, outputTokens: 3000, callsPerDay: 200,   period: 'month' },
+    content: { inputTokens: 2000,  outputTokens: 2000, callsPerDay: 2000,  period: 'month' },
+    rag:     { inputTokens: 8000,  outputTokens: 800,  callsPerDay: 1000,  period: 'month' },
+  };
+  const p = presets[type];
+  document.getElementById('inputTokens').value = p.inputTokens;
+  document.getElementById('outputTokens').value = p.outputTokens;
+  document.getElementById('callsPerDay').value = p.callsPerDay;
+  document.getElementById('period').value = p.period;
+  recalc();
+}
+
+function recalc() {
+  const inputTok = parseFloat(document.getElementById('inputTokens').value) || 0;
+  const outputTok = parseFloat(document.getElementById('outputTokens').value) || 0;
+  const callsDay = parseFloat(document.getElementById('callsPerDay').value) || 0;
+  const period = document.getElementById('period').value;
+  
+  const multiplier = period === 'day' ? 1 : period === 'month' ? 30 : 365;
+  const totalCalls = callsDay * multiplier;
+
+  const results = MODELS.filter(m => selectedModels.has(m.id)).map(m => {
+    const inputCost  = (inputTok  / 1e6) * m.inputPer1M  * totalCalls;
+    const outputCost = (outputTok / 1e6) * m.outputPer1M * totalCalls;
+    const total = inputCost + outputCost;
+    return { ...m, inputCost, outputCost, total };
+  }).sort((a,b) => a.total - b.total);
+
+  const maxCost = Math.max(...results.map(r => r.total));
+  const cheapest = results[0];
+  const deepseekRef = results.find(r => r.id === 'deepseek-v4-pro') || results[0];
+
+  const periodLabel = period === 'day' ? '天' : period === 'month' ? '月' : '年';
+  
+  const tbody = document.getElementById('resultsBody');
+  tbody.innerHTML = results.map((r, i) => {
+    const barWidth = maxCost > 0 ? Math.max(4, (r.total / maxCost) * 200) : 4;
+    const vsDeepseek = deepseekRef && r.id !== deepseekRef.id 
+      ? ((r.total - deepseekRef.total) / deepseekRef.total * 100).toFixed(0)
+      : null;
+    const isCheapest = i === 0;
+    return `
+      <tr class="${isCheapest ? 'cheapest-row' : ''}">
+        <td>
+          <strong>${r.name}</strong><br>
+          <span style="font-size:0.72rem;color:#64748b;">${r.provider}</span>
+          ${isCheapest ? '<br><span class="cheapest-label">🏆 最便宜</span>' : ''}
+        </td>
+        <td style="color:#94a3b8;">$${r.inputCost.toFixed(3)}</td>
+        <td style="color:#e2e8f0;">$${r.outputCost.toFixed(3)}</td>
+        <td>
+          <strong style="color:${isCheapest?'#22c55e':'#e2e8f0'};">$${r.total.toFixed(2)}</strong>
+          <div class="monthly-tag">每${periodLabel}</div>
+        </td>
+        <td>
+          <div class="cost-bar-wrap">
+            <div class="cost-bar" style="width:${barWidth}px; background:${isCheapest?'#22c55e':r.total>maxCost*0.7?'#ef4444':'#6366f1'};"></div>
+          </div>
+        </td>
+        <td>
+          ${vsDeepseek !== null 
+            ? `<span class="savings-badge ${vsDeepseek > 0 ? 'savings-pos' : 'savings-neg'}">${vsDeepseek > 0 ? '+' : ''}${vsDeepseek}%</span>`
+            : '<span style="color:#64748b;font-size:0.75rem;">基准</span>'
+          }
+        </td>
+      </tr>
+    `;
+  }).join('');
+
+  const saved = results.length > 1 ? results[results.length-1].total - results[0].total : 0;
+  const savedPct = results.length > 1 && results[results.length-1].total > 0 
+    ? ((saved / results[results.length-1].total) * 100).toFixed(0) : 0;
+  
+  document.getElementById('summary').innerHTML = results.length > 1 ? `
+    💰 选择 <strong style="color:#22c55e;">${results[0].name}</strong> 而不是 <strong style="color:#ef4444;">${results[results.length-1].name}</strong>，
+    每${periodLabel}节省 <strong style="color:#22d3ee;">$${saved.toFixed(2)}</strong>（节省 ${savedPct}%）
+    · 总调用量：<strong>${totalCalls.toLocaleString()}</strong> 次/每${periodLabel}
+  ` : `总调用量：<strong>${totalCalls.toLocaleString()}</strong> 次/每${periodLabel}`;
+
+  renderAgentCards(callsDay, period);
+}
+
+function renderAgentCards(callsDay, period) {
+  const scenarios = [
+    { name: '内容生产 Agent', icon: '📝', input: 2000, output: 2000, calls: 2000, desc: '每天2000篇文章/帖子' },
+    { name: 'SEO Agent', icon: '🔍', input: 5000, output: 3000, calls: 500, desc: '每天500次关键词分析' },
+    { name: '客服 Agent', icon: '💬', input: 1000, output: 500, calls: 10000, desc: '每天1万次对话' },
+    { name: 'Code Review Agent', icon: '💻', input: 8000, output: 2000, calls: 100, desc: '每天100次代码审查' },
+  ];
+  
+  const mult = period === 'day' ? 1 : period === 'month' ? 30 : 365;
+  const periodLabel = period === 'day' ? '天' : period === 'month' ? '月' : '年';
+  const dv4p = MODELS.find(m => m.id === 'deepseek-v4-pro');
+  const claude = MODELS.find(m => m.id === 'claude-opus-47');
+  
+  document.getElementById('agentCards').innerHTML = scenarios.map(s => {
+    const totalCalls = s.calls * mult;
+    const costDV4 = ((s.input/1e6)*dv4p.inputPer1M + (s.output/1e6)*dv4p.outputPer1M) * totalCalls;
+    const costClaude = ((s.input/1e6)*claude.inputPer1M + (s.output/1e6)*claude.outputPer1M) * totalCalls;
+    const save = ((costClaude - costDV4) / costClaude * 100).toFixed(0);
+    return `
+      <div style="background:#0f0f1a;border:1px solid var(--border);border-radius:10px;padding:14px;">
+        <div style="font-size:1.3rem;margin-bottom:6px;">${s.icon}</div>
+        <div style="font-weight:700;font-size:0.9rem;margin-bottom:4px;">${s.name}</div>
+        <div style="font-size:0.75rem;color:var(--muted);margin-bottom:10px;">${s.desc}</div>
+        <div style="font-size:0.8rem;">
+          <span style="color:#22c55e;">DeepSeek: $${costDV4.toFixed(1)}/每${periodLabel}</span><br>
+          <span style="color:#ef4444;">Claude: $${costClaude.toFixed(1)}/每${periodLabel}</span><br>
+          <span style="color:#f59e0b;font-weight:700;">节省 ${save}% 🔥</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+renderModelGrid();
+recalc();
+</script>
+</body>
+</html>
